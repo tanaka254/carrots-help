@@ -1,0 +1,14 @@
+{
+  "name": "carrots-help-proxy",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "secret:key": "wrangler secret put ANTHROPIC_API_KEY",
+    "secret:pass": "wrangler secret put APP_PASSCODE"
+  },
+  "devDependencies": {
+    "wrangler": "^3.99.0"
+  }
+}

@@ -1,0 +1,17 @@
+name = "carrots-help-proxy"
+main = "src/index.js"
+compatibility_date = "2025-01-01"
+
+# 公開URL（フロント）のオリジンだけ CORS 許可する。
+# GitHub Pages のユーザーサイトのオリジンは末尾パスを含まない点に注意。
+#   例: https://tanaka254.github.io/carrots-help/  → オリジンは https://tanaka254.github.io
+[vars]
+ALLOWED_ORIGIN = "https://tanaka254.github.io"
+ANTHROPIC_MODEL = "claude-sonnet-4-6"
+MAX_TOKENS = "1024"
+RATE_LIMIT_PER_MIN = "20"
+
+# ── Secret（ここには絶対に書かない。コマンドで設定する）──────────────────
+#   wrangler secret put ANTHROPIC_API_KEY
+#   wrangler secret put APP_PASSCODE
+# ローカルの `wrangler dev` 用には worker/.dev.vars に書く（.gitignore 済み）
