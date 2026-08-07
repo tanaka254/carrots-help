@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>月耕 HUD</title>
+<style>
+  :root{
+    --bg:#F6F3EC; --ink:#1C1A17; --accent:#B3402C; --sub:#6E6860; --rule:#D8D1C4; --panel:#FBF9F3;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{background:var(--bg);color:var(--ink);
+    font-family:"Hiragino Kaku Gothic ProN","Yu Gothic","Noto Sans JP",sans-serif;
+    -webkit-font-smoothing:antialiased;line-height:1.4}
+  body{padding:20px;min-height:100vh}
+  .num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
+  .accent{color:var(--accent)}
+  .muted{color:var(--sub)}
+
+  header{display:flex;justify-content:space-between;align-items:baseline;
+    border-bottom:2px solid var(--rule);padding-bottom:10px;margin-bottom:16px}
+  header h1{font-size:24px;letter-spacing:.04em}
+  #stamp{font-size:14px}
+  #stamp.stale{color:var(--sub);opacity:.6}
+  #stamp .warn{color:var(--accent);font-weight:700}
+
+  .grid{display:grid;gap:16px;grid-template-columns:1.15fr .85fr}
+  .panel{background:var(--panel);border:1px solid var(--rule);border-radius:10px;padding:16px}
+  .panel h2{font-size:15px;color:var(--sub);letter-spacing:.06em;margin-bottom:10px;font-weight:700}
+
+  .hero{display:flex;align-items:baseline;gap:14px;margin-bottom:6px}
+  .hero .big{font-size:96px;font-weight:800;line-height:.9}
+  .hero .lim{font-size:28px;color:var(--sub)}
+  .hero.over .big{color:var(--accent)}
+  .overwarn{color:var(--accent);font-weight:700;font-size:15px;margin-bottom:10px}
+
+  .run{border-top:1px solid var(--rule);padding:10px 0}
+  .run:first-of-type{border-top:none}
+  .run .id{font-weight:800;font-size:15px}
+  .run .nm{font-size:17px;font-weight:700;margin:2px 0}
+  .run .meta{font-size:14px;color:var(--sub)}
+  .run .meta b{color:var(--ink);font-weight:600}
+  .run .stale{color:var(--sub);font-size:13px}
+  .run .stale.hot{color:var(--accent);font-weight:700}
+  .tag{display:inline-block;font-size:11px;padding:1px 7px;border-radius:10px;
+    background:#EFE6D8;color:var(--sub);margin-left:6px;vertical-align:middle}
+  .tag.warn{background:#F3D9D2;color:var(--accent)}
+
+  .stat{display:flex;justify-content:space-between;align-items:baseline;
+    padding:7px 0;border-top:1px solid var(--rule);font-size:16px}
+  .stat:first-of-type{border-top:none}
+  .stat .v{font-size:22px;font-weight:800}
+  .stat .v.hot{color:var(--accent)}
+
+  .digi{background:var(--accent);color:#fff;border-radius:8px;padding:10px 12px;margin-top:10px}
+  .digi .hd{font-weight:800;font-size:14px}
+  .digi ul{list-style:none;margin-top:6px}
+  .digi li{font-size:13px;padding:2px 0;border-top:1px solid rgba(255,255,255,.25)}
+
+  .owner{margin-top:16px}
+  .obar{display:grid;grid-template-columns:110px 1fr 34px;align-items:center;gap:8px;padding:4px 0}
+  .obar .nm{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .obar .bar{height:16px;background:var(--accent);border-radius:3px;min-width:2px}
+  .obar .c{font-size:14px;font-weight:700;text-align:right}
+
+  .errbox{max-width:640px;margin:60px auto;text-align:center;color:var(--sub)}
+
+  /* トークン入力ゲート（初回のみ／URLにトークンを載せない） */
+  .gate{max-width:420px;margin:80px auto;text-align:center}
+  .gate h2{font-size:22px;margin-bottom:10px}
+  .gate p{color:var(--sub);font-size:14px;margin-bottom:16px;line-height:1.6}
+  .gate input{width:100%;padding:10px 12px;font-size:15px;border:1px solid var(--rule);
+    border-radius:8px;background:#fff;margin-bottom:10px}
+  .gate button{padding:10px 24px;font-size:15px;border:0;border-radius:8px;
+    background:var(--accent);color:#fff;cursor:pointer}
+
+  @media (max-width:1400px){
+    .hero .big{font-size:72px}
+    header h1{font-size:21px}
+  }
+  @media (max-width:700px){
+    body{padding:12px}
+    .grid{grid-template-columns:1fr;gap:12px}
+    .hero .big{font-size:56px}
+    .run .nm{font-size:16px}
+    .panel h2{font-size:14px}
+    header{flex-direction:column;gap:4px}
+  }
+</style>
+</head>
+<body>
+  <header>
+    <h1>月耕 HUD</h1>
+    <div id="stamp" class="num"></div>
+  </header>
+  <div id="root"></div>
+
+<script>
+(function(){
+  "use strict";
+  var API='https://script.google.com/macros/s/AKfycbwILxnA3L4Qgsu-jZxfca2rMkRzBEPCuM1dibmFHjTVYN7aWwLtf4IrguT7Q5KDAaVR/exec';
+  var TOKEN_KEY='carrots_hud_token';
+  var REFRESH_MS=5*60*1000;
+  var last=null, token='', refreshTimer=null;
+
+  function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){
+    return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+  function fmtTime(iso){try{var d=new Date(iso);
+    return ('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2);}catch(e){return '--:--';}}
+
+  // トークン取得：?token= があれば保存してURLから除去。無ければlocalStorage。
+  function readToken(){
+    var u=(new URLSearchParams(location.search)).get('token');
+    if(u){
+      try{localStorage.setItem(TOKEN_KEY,u);}catch(e){}
+      try{history.replaceState(null,'',location.pathname);}catch(e){}
+      return u;
+    }
+    try{return localStorage.getItem(TOKEN_KEY)||'';}catch(e){return '';}
+  }
+
+  function promptToken(msg){
+    var st=document.getElementById('stamp'); if(st){st.textContent='';}
+    document.getElementById('root').innerHTML=
+      '<div class="gate"><h2>月耕 HUD</h2>'
+      +'<p>'+esc(msg||'アクセストークンを入力してください。（Apps Script のプロジェクト設定 → スクリプトプロパティ HUD_ACCESS_TOKEN の値。端末ごとに初回のみ）')+'</p>'
+      +'<input id="tk" type="password" autocomplete="off" placeholder="アクセストークン">'
+      +'<button id="go">表示する</button></div>';
+    var go=function(){
+      var v=(document.getElementById('tk').value||'').trim();
+      if(!v){return;}
+      try{localStorage.setItem(TOKEN_KEY,v);}catch(e){}
+      token=v; boot();
+    };
+    document.getElementById('go').onclick=go;
+    document.getElementById('tk').addEventListener('keydown',function(e){if(e.key==='Enter'){go();}});
+    document.getElementById('tk').focus();
+  }
+
+  function render(d, fresh){
+    var b=d.board||{}, t=d.tasks||{}, k=d.kouji||{};
+    var over=(b.runningCount||0)>(b.limit||3);
+
+    var stamp=document.getElementById('stamp');
+    stamp.className='num'+(fresh?'':' stale');
+    stamp.innerHTML='最終更新 '+fmtTime(d.updatedAt)+(fresh?'':' <span class="warn">⚠ 更新できません</span>');
+
+    var runHtml=(b.running||[]).map(function(r){
+      var hot=(r.staleDays||0)>=14;
+      var noCrit=!r.criteria;
+      var due=r.due?'｜期限 '+esc(r.due):'';
+      return '<div class="run">'
+        +'<div class="id">'+esc(r.id)+(noCrit?'<span class="tag warn">基準未記入</span>':'')+'</div>'
+        +'<div class="nm">'+esc(r.name)+'</div>'
+        +'<div class="meta">次: <b>'+esc(r.next||'（未記入）')+'</b>'+due+'</div>'
+        +'<div class="stale'+(hot?' hot':'')+'">停滞 '+(r.staleDays||0)+'日</div>'
+        +'</div>';
+    }).join('');
+
+    var digiHtml='';
+    if((k.digikakuUnregistered||0)>0){
+      digiHtml='<div class="digi"><div class="hd">⚠ デジ確 未登録（実害）'+k.digikakuUnregistered+'件</div><ul>'
+        +(k.digikakuList||[]).map(function(x){
+          return '<li>'+esc(x.id)+'　'+esc(x.hall)+(x.kishu?'／'+esc(x.kishu):'')+(x.date?'　'+esc(x.date)+' 実施':'')+'</li>';
+        }).join('')+'</ul></div>';
+    }
+
+    var owners=t.byOwner||[];
+    var maxc=owners.reduce(function(m,o){return Math.max(m,o.count||0);},1);
+    var ownerHtml=owners.map(function(o){
+      var w=Math.round((o.count/maxc)*100);
+      return '<div class="obar"><div class="nm">'+esc(o.name)+'</div>'
+        +'<div class="bar" style="width:'+w+'%"></div>'
+        +'<div class="c num">'+(o.count||0)+'</div></div>';
+    }).join('');
+
+    var html=''
+      +'<div class="grid">'
+      +'  <div class="panel">'
+      +'    <h2>🗂 案件ボード</h2>'
+      +'    <div class="hero'+(over?' over':'')+'"><div class="big num">'+(b.runningCount||0)+'</div>'
+      +'      <div class="lim num">/ '+(b.limit||3)+'　走行中</div></div>'
+      +(over?'<div class="overwarn">⚠ 上限超過。凍結する案件をご判断ください</div>':'')
+      +'    <div class="muted" style="font-size:13px;margin-bottom:8px">凍結 '+(b.frozenCount||0)+'　｜　今月の決着 '+(b.settledThisMonth||0)+'</div>'
+      +      runHtml
+      +'  </div>'
+      +'  <div>'
+      +'    <div class="panel"><h2>🔧 遊技機工事</h2>'
+      +'      <div class="stat"><span>本日予定</span><span class="v num">'+(k.todayCount||0)+'</span></div>'
+      +'      <div class="stat"><span>確認待ち</span><span class="v num">'+(k.pendingCheck||0)+'</span></div>'
+      +'      <div class="stat"><span>デジ確 未</span><span class="v num'+((k.digikakuUnregistered||0)>0?' hot':'')+'">'+(k.digikakuUnregistered||0)+'</span></div>'
+      +        digiHtml
+      +'    </div>'
+      +'    <div class="panel" style="margin-top:16px"><h2>📋 タスク管理</h2>'
+      +'      <div class="stat"><span>未着手</span><span class="v num">'+(t.notStarted||0)+'</span></div>'
+      +'      <div class="stat"><span>対応中</span><span class="v num">'+(t.inProgress||0)+'</span></div>'
+      +'      <div class="stat"><span>停滞14日以上</span><span class="v num'+((t.stale14||0)>0?' hot':'')+'">'+(t.stale14||0)+'</span></div>'
+      +'      <div class="stat"><span>期限超過</span><span class="v num'+((t.overdue||0)>0?' hot':'')+'">'+(t.overdue||0)+'</span></div>'
+      +'      <div class="owner"><h2 style="margin-top:14px">担当者別・未決着</h2>'+ownerHtml+'</div>'
+      +'    </div>'
+      +'  </div>'
+      +'</div>';
+    document.getElementById('root').innerHTML=html;
+  }
+
+  function load(){
+    fetch(API+'?hud=1&token='+encodeURIComponent(token),{method:'GET',redirect:'follow'})
+      .then(function(r){return r.json();})
+      .then(function(d){
+        if(d && d.error){
+          if(d.error==='unauthorized'){
+            try{localStorage.removeItem(TOKEN_KEY);}catch(e){}
+            token=''; if(refreshTimer){clearInterval(refreshTimer);refreshTimer=null;}
+            promptToken('トークンが違います。もう一度入力してください。');
+            return;
+          }
+          throw new Error(d.error);
+        }
+        last=d; render(d, true);
+      })
+      .catch(function(e){
+        if(last){ render(last, false); }
+        else{ document.getElementById('root').innerHTML='<div class="errbox">データを取得できませんでした。<br><small>'+esc(e.message||e)+'</small></div>'; }
+      });
+  }
+
+  function boot(){
+    if(!refreshTimer){ refreshTimer=setInterval(function(){ if(token){load();} }, REFRESH_MS); }
+    load();
+  }
+
+  token=readToken();
+  if(token){ boot(); } else { promptToken(); }
+})();
+</script>
+</body>
+</html>
